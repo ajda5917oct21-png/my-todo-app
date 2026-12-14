@@ -8,11 +8,21 @@ datasource db {
   provider = "postgresql"
 }
 
+// 値は lib/todo-rules.ts の PRIORITIES と揃えること
+enum Priority {
+  high
+  medium
+  low
+
+  @@map("todo_priority")
+}
+
 model Todo {
   id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId      String   @map("user_id") @db.Uuid
   title       String
   isCompleted Boolean  @default(false) @map("is_completed")
+  priority    Priority @default(medium)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([userId])

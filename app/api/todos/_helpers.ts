@@ -7,6 +7,7 @@ export function toTodoItem(todo: Todo): TodoItem {
     id: todo.id,
     title: todo.title,
     isCompleted: todo.isCompleted,
+    priority: todo.priority,
     createdAt: todo.createdAt.toISOString(),
   };
 }
