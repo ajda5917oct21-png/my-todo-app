@@ -3,7 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { TITLE_MAX_LENGTH } from "@/lib/todo-rules";
+import {
+  DEFAULT_PRIORITY,
+  isPriority,
+  PRIORITIES,
+  PRIORITY_LABELS,
+  TITLE_MAX_LENGTH,
+  type Priority,
+} from "@/lib/todo-rules";
 import type {
   CreateTodoRequest,
   CreateTodoResponse,
@@ -18,6 +25,25 @@ import type {
 } from "@/app/api/todos/[id]/route";
 
 class UnauthorizedError extends Error {}
+
+const PRIORITY_STYLES: Record<Priority, string> = {
+  high: "border-red-800 bg-red-950/60 text-red-300",
+  medium: "border-amber-800 bg-amber-950/60 text-amber-300",
+  low: "border-zinc-700 bg-zinc-800/60 text-zinc-400",
+};
+
+const dateFormatter = new Intl.DateTimeFormat("ja-JP", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** 入力した日時を「2026/12/14 15:30」の形にする */
+function formatCreatedAt(iso: string) {
+  return dateFormatter.format(new Date(iso));
+}
 
 /** API を呼び、成功時は T を返す。失敗時はサーバーのエラーメッセージで throw する */
 async function callApi<T>(input: string, init?: { method: string; body?: unknown }): Promise<T> {
@@ -41,6 +67,7 @@ export default function Home() {
   const [email, setEmail] = useState<string | null>(null);
   const [todos, setTodos] = useState<TodoItem[]>([]);
   const [title, setTitle] = useState("");
+  const [priority, setPriority] = useState<Priority>(DEFAULT_PRIORITY);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -88,10 +115,11 @@ export default function Home() {
     setError(null);
     setAdding(true);
     try {
-      const body: CreateTodoRequest = { title: trimmed };
+      const body: CreateTodoRequest = { title: trimmed, priority };
       const data = await callApi<CreateTodoResponse>("/api/todos", { method: "POST", body });
       setTodos((prev) => [data.todo, ...prev]);
       setTitle("");
+      setPriority(DEFAULT_PRIORITY);
     } catch (e) {
       handleError(e);
     } finally {
@@ -99,14 +127,11 @@ export default function Home() {
     }
   }
 
-  async function toggleTodo(todo: TodoItem) {
+  async function updateTodo(todo: TodoItem, body: UpdateTodoRequest) {
     setError(null);
     // 先に画面を切り替え、失敗したら元に戻す
-    setTodos((prev) =>
-      prev.map((t) => (t.id === todo.id ? { ...t, isCompleted: !todo.isCompleted } : t)),
-    );
+    setTodos((prev) => prev.map((t) => (t.id === todo.id ? { ...t, ...body } : t)));
     try {
-      const body: UpdateTodoRequest = { isCompleted: !todo.isCompleted };
       const data = await callApi<UpdateTodoResponse>(`/api/todos/${todo.id}`, {
         method: "PATCH",
         body,
@@ -174,13 +199,27 @@ export default function Home() {
               aria-label="新しい TODO"
               className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-base placeholder:text-zinc-600 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 sm:text-sm"
             />
-            <button
-              type="submit"
-              disabled={!title.trim() || adding}
-              className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {adding ? "追加中…" : "追加"}
-            </button>
+            <div className="flex gap-2">
+              <select
+                value={priority}
+                onChange={(e) => isPriority(e.target.value) && setPriority(e.target.value)}
+                aria-label="優先度"
+                className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-base text-zinc-100 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 sm:flex-none sm:text-sm"
+              >
+                {PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    優先度：{PRIORITY_LABELS[p]}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                disabled={!title.trim() || adding}
+                className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {adding ? "追加中…" : "追加"}
+              </button>
+            </div>
           </form>
 
           {error && (
@@ -204,17 +243,38 @@ export default function Home() {
                     id={`todo-${todo.id}`}
                     type="checkbox"
                     checked={todo.isCompleted}
-                    onChange={() => toggleTodo(todo)}
+                    onChange={() => updateTodo(todo, { isCompleted: !todo.isCompleted })}
                     className="size-5 shrink-0 cursor-pointer accent-indigo-500 sm:size-4"
                   />
-                  <label
-                    htmlFor={`todo-${todo.id}`}
-                    className={`min-w-0 flex-1 cursor-pointer break-words text-sm transition ${
-                      todo.isCompleted ? "text-zinc-500 line-through" : "text-zinc-100"
-                    }`}
+                  <div className="min-w-0 flex-1">
+                    <label
+                      htmlFor={`todo-${todo.id}`}
+                      className={`block cursor-pointer break-words text-sm transition ${
+                        todo.isCompleted ? "text-zinc-500 line-through" : "text-zinc-100"
+                      }`}
+                    >
+                      {todo.title}
+                    </label>
+                    <time dateTime={todo.createdAt} className="mt-0.5 block text-xs text-zinc-500">
+                      {formatCreatedAt(todo.createdAt)}
+                    </time>
+                  </div>
+                  <select
+                    value={todo.priority}
+                    onChange={(e) =>
+                      isPriority(e.target.value) &&
+                      e.target.value !== todo.priority &&
+                      updateTodo(todo, { priority: e.target.value })
+                    }
+                    aria-label={`「${todo.title}」の優先度`}
+                    className={`shrink-0 cursor-pointer rounded-full border px-2 py-0.5 text-xs font-medium outline-none transition focus:ring-2 focus:ring-indigo-500/30 ${PRIORITY_STYLES[todo.priority]}`}
                   >
-                    {todo.title}
-                  </label>
+                    {PRIORITIES.map((p) => (
+                      <option key={p} value={p} className="bg-zinc-900 text-zinc-100">
+                        {PRIORITY_LABELS[p]}
+                      </option>
+                    ))}
+                  </select>
                   <button
                     onClick={() => deleteTodo(todo)}
                     aria-label={`「${todo.title}」を削除`}

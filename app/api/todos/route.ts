@@ -1,6 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/supabase/server";
-import { TITLE_MAX_LENGTH } from "@/lib/todo-rules";
+import {
+  DEFAULT_PRIORITY,
+  isPriority,
+  TITLE_MAX_LENGTH,
+  type Priority,
+} from "@/lib/todo-rules";
 import { errorJson, toTodoItem } from "./_helpers";
 
 // ───────── API の型（画面側は import type で使う） ─────────
@@ -10,6 +15,7 @@ export type TodoItem = {
   id: string;
   title: string;
   isCompleted: boolean;
+  priority: Priority;
   createdAt: string;
 };
 
@@ -20,7 +26,7 @@ export type ErrorResponse = { error: string };
 export type GetTodosResponse = { todos: TodoItem[] };
 
 /** POST /api/todos */
-export type CreateTodoRequest = { title: string };
+export type CreateTodoRequest = { title: string; priority?: Priority };
 export type CreateTodoResponse = { todo: TodoItem };
 
 // ───────── Route Handler ─────────
@@ -48,7 +54,12 @@ export async function POST(request: Request) {
     return errorJson(`タイトルは1〜${TITLE_MAX_LENGTH}文字で入力してください`, 400);
   }
 
-  const todo = await prisma.todo.create({ data: { title, userId: user.id } });
+  const priority = body?.priority ?? DEFAULT_PRIORITY;
+  if (!isPriority(priority)) {
+    return errorJson("優先度は high / medium / low のいずれかで指定してください", 400);
+  }
+
+  const todo = await prisma.todo.create({ data: { title, priority, userId: user.id } });
 
   return Response.json({ todo: toTodoItem(todo) } satisfies CreateTodoResponse, { status: 201 });
 }
