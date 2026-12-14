@@ -38,7 +38,8 @@ export async function GET() {
 
   const todos = await prisma.todo.findMany({
     where: { userId: user.id },
-    orderBy: { createdAt: "desc" },
+    // enum は定義順（high → medium → low）で並ぶ。lib/todo-rules.ts の compareTodos と揃える
+    orderBy: [{ priority: "asc" }, { createdAt: "desc" }],
   });
 
   return Response.json({ todos: todos.map(toTodoItem) } satisfies GetTodosResponse);

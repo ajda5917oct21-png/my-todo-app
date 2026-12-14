@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
+  compareTodos,
   DEFAULT_PRIORITY,
   isPriority,
   PRIORITIES,
@@ -163,6 +164,8 @@ export default function Home() {
   }
 
   const remaining = todos.filter((t) => !t.isCompleted).length;
+  // 追加・優先度変更のたびに自動で並び替わる
+  const sortedTodos = [...todos].sort(compareTodos);
 
   return (
     <div className="flex min-h-screen flex-col bg-zinc-950 text-zinc-100">
@@ -237,7 +240,7 @@ export default function Home() {
             ) : todos.length === 0 ? (
               <li className="py-8 text-center text-sm text-zinc-500">TODO はまだありません</li>
             ) : (
-              todos.map((todo) => (
+              sortedTodos.map((todo) => (
                 <li key={todo.id} className="group flex items-center gap-3 py-3">
                   <input
                     id={`todo-${todo.id}`}
